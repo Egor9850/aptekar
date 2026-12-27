@@ -28,16 +28,17 @@ function classify(res) {
   const n = s => String(s || '').replace('×', 'x').replace(/\s+/g, ' ').replace(/ x /, ' ').trim().toLowerCase();
   const a = (res || []).map(x => ({ name: x.name, sp: n(x.name), genus: n(x.genus || String(x.name).split(' ')[0]), score: +x.score || 0 })).sort((x, y) => y.score - x.score);
   if (!a.length) return { state: 'none' };
-  const syn = { 'atropa bella-donna': 'atropa belladonna', 'senecio jacobaea': 'jacobaea vulgaris', 'rosmarinus officinalis': 'salvia rosmarinus', 'matricaria recutita': 'matricaria chamomilla' };
+  const syn = { 'atropa bella-donna': 'atropa belladonna', 'senecio jacobaea': 'jacobaea vulgaris', 'rosmarinus officinalis': 'salvia rosmarinus', 'matricaria recutita': 'matricaria chamomilla', 'platanus hispanica': 'platanus acerifolia', 'anemone nemorosa': 'anemonoides nemorosa', 'thevetia peruviana': 'cascabela thevetia', 'aloe barbadensis': 'aloe vera', 'cynara scolymus': 'cynara cardunculus', 'bryonia cretica': 'bryonia dioica' };
   for (const x of a) x.sp = syn[x.sp] || x.sp;
-  const poison = x => POISON.find(p => n(p.la) === x.sp) || POISON.find(p => p.id !== 'dwarfelder' && n(p.la).split(' ')[0] === x.genus);
+  const crop = x => CROPS.find(p => n(p.la) === x.sp), known = x => PLANTS.some(p => n(p.la) === x.sp) || crop(x);
+  const poison = x => POISON.find(p => n(p.la) === x.sp) || !known(x) && POISON.find(p => n(p.la).split(' ')[0] === x.genus); // хорошо известный вид не отвечает за ядовитую родню
   const bad = a.filter(x => x.score >= .03).map(x => [poison(x), x]).find(x => x[0]);
   const top = a[0], plant = PLANTS.find(p => n(p.la) === top.sp);
-  if (bad) return { state: 'danger', poison: bad[0], score: bad[1].score, top, plant };
-  if (a.some(x => x.score >= .03 && RISKY.some(g => n(g) === x.genus))) return { state: 'risky', top, plant };
+  if (bad) return { state: 'danger', poison: bad[0], score: bad[1].score, kin: n(bad[0].la) !== bad[1].sp, top, plant };
+  if (a.some(x => x.score >= .03 && !known(x) && RISKY.some(g => n(g) === x.genus))) return { state: 'risky', top, plant };
   if (plant && top.score >= .6) return { state: 'likely', plant, top };
   if (plant) return { state: 'unsure', plant, top };
-  return { state: 'other', top };
+  return { state: crop(top) ? 'crop' : 'other', crop: crop(top), top };
 }
 const dist = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
 const plural = (n, a, b, c) => n + ' ' + (n % 100 > 10 && n % 100 < 15 ? c : n % 10 === 1 ? a : n % 10 > 1 && n % 10 < 5 ? b : c);
